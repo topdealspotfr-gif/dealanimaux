@@ -68,11 +68,47 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const { searchParams } = req.nextUrl;
+    const apiKey = searchParams.get('key');
+
+    // Allow triggering import via GET with key param (admin convenience)
+    if (apiKey === process.env.API_SECRET_KEY) {
+      const feeds = await processAllFeeds();
+      let imported = 0;
+      let skipped = 0;
+
+      for (const { hash, dealData } of feeds) {
+        const existing = await adminDb
+          .collection('deals')
+          .where('sourceHash', '==', hash)
+          .limit(1)
+          .get();
+
+        if (!existing.empty) { skipped++; continue; }
+
+        const slug = generateSlug(dealData.title);
+        await adminDb.collection('deals').add({
+          ...dealData,
+          slug,
+          sourceHash: hash,
+          votes: 0,
+          clicks: 0,
+          views: 0,
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        imported++;
+      }
+
+      return NextResponse.json({ success: true, imported, skipped, total: feeds.length });
+    }
+
+    // Without key → return feed stats
     const snapshot = await adminDb.collection('rssFeeds').get();
-    const feeds = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-    return NextResponse.json({ feeds, success: true });
+    const feedList = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+    return NextResponse.json({ feeds: feedList, success: true });
   } catch (err) {
     return NextResponse.json({ error: String(err), success: false }, { status: 500 });
   }
