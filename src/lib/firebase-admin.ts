@@ -30,5 +30,7 @@ function getAdminApp(): App {
 }
 
 export const adminDb = getFirestore(getAdminApp());
+adminDb.settings({ ignoreUndefinedProperties: true });
+
 export const adminAuth = getAuth(getAdminApp());
 export const adminStorage = getStorage(getAdminApp());
